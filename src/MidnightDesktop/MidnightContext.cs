@@ -8,15 +8,27 @@ internal sealed class MidnightContext : ApplicationContext
     private readonly NotifyIcon tray;
     private readonly ContextMenuStrip menu;
     private readonly System.Windows.Forms.Timer checkTimer;
+    private readonly ToolStripMenuItem githubItem;
+    private readonly WallpaperSync synchronizer = new();
+    private readonly CancellationTokenSource stoppingToken = new();
     private WallpaperForm? background;
+    private bool useGitHub;
+    private bool syncing;
     private bool visible = true;
     private bool stopping;
     private DateTime nextRetry = DateTime.MinValue;
+    private DateTime nextSync = DateTime.MinValue;
 
     internal MidnightContext()
     {
+        useGitHub = WallpaperSource.UseGitHub();
         menu = new ContextMenuStrip();
-        menu.Items.Add("Đổi ảnh...", null, (_, _) => ChooseImage());
+        menu.Items.Add("Đổi ảnh từ máy...", null, (_, _) => ChooseImage());
+        githubItem = new ToolStripMenuItem("Ảnh từ GitHub (tự cập nhật)") { Checked = useGitHub };
+        githubItem.Click += (_, _) => UseGitHubImage();
+        menu.Items.Add(githubItem);
+        menu.Items.Add("Đồng bộ GitHub ngay", null, (_, _) => _ = SyncRemoteAsync(true));
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Ẩn / hiện Midnight", null, (_, _) => Toggle());
         menu.Items.Add("Thử kết nối lại desktop", null, (_, _) => TryStart(true));
         menu.Items.Add("Mở nhật ký", null, (_, _) => OpenLog());
@@ -52,7 +64,7 @@ internal sealed class MidnightContext : ApplicationContext
         {
             background?.Dispose();
             background = new WallpaperForm();
-            background.LoadDefaultOrUserImage();
+            background.LoadPreferredImage(useGitHub);
             background.AttachAndReveal();
             visible = true;
             nextRetry = DateTime.MinValue;
@@ -74,6 +86,8 @@ internal sealed class MidnightContext : ApplicationContext
     private void WatchDesktop()
     {
         if (stopping || !visible) return;
+        if (useGitHub && !syncing && DateTime.UtcNow >= nextSync)
+            _ = SyncRemoteAsync(false);
         if (background is null || background.IsDisposed || !background.IsAttached)
         {
             if (DateTime.UtcNow >= nextRetry) TryStart(false);
@@ -84,6 +98,57 @@ internal sealed class MidnightContext : ApplicationContext
         {
             AppLog.Write("Desktop was rebuilt: " + ex.Message);
             if (DateTime.UtcNow >= nextRetry) TryStart(false);
+        }
+    }
+
+    private async Task SyncRemoteAsync(bool reportResult)
+    {
+        if (stopping || !useGitHub || syncing) return;
+        syncing = true;
+        try
+        {
+            bool updated = await synchronizer.UpdateAsync(stoppingToken.Token);
+            if (stopping || !useGitHub) return;
+            if (updated)
+            {
+                if (background is { IsAttached: true }) background.LoadPreferredImage(true);
+                else TryStart(false);
+            }
+            if (reportResult)
+                MessageBox.Show(updated ? "Đã cập nhật ảnh từ GitHub." : "Ảnh đã là phiên bản mới nhất.",
+                    "Midnight Desktop", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (OperationCanceledException) when (stopping) { }
+        catch (Exception ex)
+        {
+            AppLog.Write("GitHub sync failed: " + ex);
+            if (reportResult && !stopping)
+                MessageBox.Show("Chưa đồng bộ được ảnh từ GitHub. Ảnh hiện tại vẫn được giữ.\n\n" + ex.Message,
+                    "Midnight Desktop", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            syncing = false;
+            nextSync = DateTime.UtcNow.AddMinutes(5);
+        }
+    }
+
+    private void UseGitHubImage()
+    {
+        try
+        {
+            WallpaperSource.Save(true);
+            useGitHub = true;
+            githubItem.Checked = true;
+            if (background is { IsAttached: true }) background.LoadPreferredImage(true);
+            else TryStart(false);
+            nextSync = DateTime.MinValue;
+            _ = SyncRemoteAsync(true);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("Select GitHub wallpaper failed: " + ex);
+            MessageBox.Show(ex.Message, "Midnight Desktop", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -99,15 +164,19 @@ internal sealed class MidnightContext : ApplicationContext
         try
         {
             Directory.CreateDirectory(AppLog.DirectoryPath);
-            string dest = Path.Combine(AppLog.DirectoryPath, "wallpaper.png");
+            string dest = WallpaperSource.LocalImagePath;
             string temp = dest + ".new";
             using (var input = File.OpenRead(dialog.FileName))
             using (var decoded = Image.FromStream(input))
             using (var copy = new Bitmap(decoded))
                 copy.Save(temp, ImageFormat.Png);
             File.Move(temp, dest, true);
+            WallpaperSource.Save(false);
+            useGitHub = false;
+            githubItem.Checked = false;
             AppLog.Write("User selected a new wallpaper");
-            TryStart(true);
+            if (background is { IsAttached: true }) background.LoadPreferredImage(false);
+            else TryStart(true);
         }
         catch (Exception ex)
         {
@@ -148,12 +217,14 @@ internal sealed class MidnightContext : ApplicationContext
     {
         if (stopping) return;
         stopping = true;
+        stoppingToken.Cancel();
         checkTimer.Stop();
         checkTimer.Dispose();
         tray.Visible = false;
         tray.Dispose();
         background?.Dispose();
         menu.Dispose();
+        stoppingToken.Dispose();
         base.ExitThreadCore();
     }
 }

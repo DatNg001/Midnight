@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'src/**'
+      - 'wallpaper/**'
       - 'installer/**'
       - 'build.ps1'
       - '.github/workflows/windows-build.yml'
@@ -27,6 +28,17 @@ jobs:
       - name: Compile application and setup EXE
         shell: pwsh
         run: ./build.ps1
+      - name: Check GitHub wallpaper manifest and image
+        shell: pwsh
+        run: |
+          $manifest = Get-Content 'wallpaper/current.json' -Raw | ConvertFrom-Json
+          if ($manifest.schema -ne 1 -or $manifest.image -ne 'wallpaper/current.png') {
+            throw 'Unexpected GitHub wallpaper manifest'
+          }
+          $actual = (Get-FileHash 'wallpaper/current.png' -Algorithm SHA256).Hash
+          if ($actual -ne $manifest.sha256.ToUpperInvariant()) {
+            throw 'GitHub wallpaper digest mismatch'
+          }
       - name: Run packaged EXE startup smoke check
         shell: pwsh
         run: |

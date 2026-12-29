@@ -8,7 +8,7 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        AppLog.Write("Midnight Desktop 1.0 entered Main");
+        AppLog.Write("Midnight Desktop 1.1 entered Main");
         if (args.Length == 1 && args[0] == "--self-test")
         {
             try

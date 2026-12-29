@@ -1,5 +1,5 @@
 #define AppName "Midnight Desktop"
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 
 [Setup]
 AppId=MidnightDesktop.1.0

@@ -35,9 +35,9 @@ internal sealed class WallpaperForm : Form
         }
     }
 
-    internal void LoadDefaultOrUserImage()
+    internal void LoadPreferredImage(bool useGitHub)
     {
-        string file = Path.Combine(AppLog.DirectoryPath, "wallpaper.png");
+        string file = useGitHub ? WallpaperSource.GitHubImagePath : WallpaperSource.LocalImagePath;
         if (File.Exists(file))
         {
             try
@@ -45,10 +45,10 @@ internal sealed class WallpaperForm : Form
                 using var source = File.OpenRead(file);
                 using var decoded = Image.FromStream(source);
                 ReplaceImage(new Bitmap(decoded));
-                AppLog.Write("Loaded user image");
+                AppLog.Write(useGitHub ? "Loaded GitHub image" : "Loaded user image");
                 return;
             }
-            catch (Exception ex) { AppLog.Write("User image failed: " + ex.Message); }
+            catch (Exception ex) { AppLog.Write("Wallpaper file failed: " + ex.Message); }
         }
 
         using Stream stream = Assembly.GetExecutingAssembly()
