@@ -1,0 +1,49 @@
+name: Build Midnight Desktop installer
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/**'
+      - 'installer/**'
+      - 'build.ps1'
+      - '.github/workflows/windows-build.yml'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Ensure Inno Setup is available
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe') -and
+              -not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup --yes --no-progress
+          }
+      - name: Compile application and setup EXE
+        shell: pwsh
+        run: ./build.ps1
+      - name: Run packaged EXE startup smoke check
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path './artifacts/publish/MidnightDesktop.exe') -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "EXE self-test failed: $($p.ExitCode)" }
+          $log = Join-Path $env:LOCALAPPDATA 'MidnightDesktop/midnight.log'
+          if (-not (Select-String -Path $log -Pattern 'Self-test passed' -Quiet)) {
+            throw 'EXE did not enter Main or load embedded image'
+          }
+      - name: Verify output and SHA-256
+        shell: pwsh
+        run: |
+          $file = 'artifacts/installer/MidnightDesktop-Setup-x64.exe'
+          if (-not (Test-Path $file)) { throw 'Installer missing' }
+          Get-FileHash $file -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MidnightDesktop-Setup-x64
+          path: artifacts/installer/MidnightDesktop-Setup-x64.exe
+          if-no-files-found: error
