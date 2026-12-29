@@ -1,10 +1,10 @@
 # Midnight Desktop 1.0 — Windows installer project
 
-This is a fresh application and an Inno Setup installer, not the earlier `.cmd` prototype. The **user-facing deliverable** after a Windows build is one file: `MidnightDesktop-Setup-x64.exe`. The installer includes the .NET runtime and the 1920 × 1080 blue Midnight picture. It installs for the current user, creates an uninstall entry, offers an optional sign-in shortcut, and can launch the application at the end. No compiler is needed on the user's PC.
+This is a fresh application and an Inno Setup installer, not the earlier `.cmd` prototype. The **user-facing deliverable** after a Windows build is one file: `MidnightDesktop-Setup-x64.exe`. The installer includes the .NET runtime and the 1920 × 1080 blue Midnight picture. It installs for the current user, creates an uninstall entry, selects a sign-in shortcut by default (which can be unchecked), and can launch the application at the end. No compiler is needed on the user's PC.
 
 ## Build on Windows
 
-The build machine needs .NET 10 SDK and Inno Setup 6/7. In PowerShell, run `./build.ps1`. The single setup file appears in `artifacts/installer/`. Alternatively, put this project in a **private GitHub repository**, run the `Build Midnight Desktop installer` workflow, and download the `MidnightDesktop-Setup-x64` artifact. GitHub's Windows runner does not represent the managed office desktop, so the installer must still be tested on the target Windows 11 PC.
+The build machine needs .NET 10 SDK and Inno Setup 6/7. In PowerShell, run `./build.ps1`. The single setup file appears in `artifacts/installer/`. Alternatively, run the repository's `Build Midnight Desktop installer` workflow and download the `MidnightDesktop-Setup-x64` artifact. GitHub's Windows runner does not represent the managed office desktop, so the installer must still be tested on the target Windows 11 PC.
 
 ## Install and test
 
@@ -12,7 +12,7 @@ The build machine needs .NET 10 SDK and Inno Setup 6/7. In PowerShell, run `./bu
 2. Double-click `MidnightDesktop-Setup-x64.exe` and finish the wizard. This unsigned prototype may be blocked by a company policy; in that case stop and ask IT, rather than disabling protection.
 3. The included blue image should appear beneath desktop icons. Open another application, press **Win+D**, and verify that the blue image remains. Smooth remains a separate taskbar application.
 4. Right-click the Midnight tray icon to change the picture, retry after Explorer restarts, read the log, hide the image, or quit. `Midnight Desktop` appears in Windows Installed apps for uninstall.
-5. Only enable the optional start-at-sign-in checkbox when the basic Win+D test passes.
+5. Start at sign-in is selected by default in the installer. You can uncheck it during the first test and enable it later using a shortcut in your Startup folder.
 
 The log is written before the app attempts to draw a desktop image: `%LOCALAPPDATA%\MidnightDesktop\midnight.log`. A failure to attach keeps the tray running and shows an error; it does not claim that installation succeeded visually. The app does not edit the Windows wallpaper registry or system setting.
 
