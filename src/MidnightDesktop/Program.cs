@@ -26,6 +26,22 @@ internal static class Program
             }
             return;
         }
+        if (args.Length == 1 && args[0] == "--sync-self-test")
+        {
+            try
+            {
+                new WallpaperSync().UpdateAsync(CancellationToken.None).GetAwaiter().GetResult();
+                if (!File.Exists(WallpaperSource.GitHubImagePath))
+                    throw new InvalidOperationException("Downloaded image missing");
+                AppLog.Write("Sync self-test passed");
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("Sync self-test failed: " + ex);
+                Environment.ExitCode = 1;
+            }
+            return;
+        }
         Application.SetHighDpiMode(HighDpiMode.SystemAware);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);

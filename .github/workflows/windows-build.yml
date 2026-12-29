@@ -48,6 +48,15 @@ jobs:
           if (-not (Select-String -Path $log -Pattern 'Self-test passed' -Quiet)) {
             throw 'EXE did not enter Main or load embedded image'
           }
+      - name: Test live GitHub image sync
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path './artifacts/publish/MidnightDesktop.exe') -ArgumentList '--sync-self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "GitHub image sync failed: $($p.ExitCode)" }
+          $log = Join-Path $env:LOCALAPPDATA 'MidnightDesktop/midnight.log'
+          if (-not (Select-String -Path $log -Pattern 'Sync self-test passed' -Quiet)) {
+            throw 'EXE could not download and validate the GitHub image'
+          }
       - name: Verify output and SHA-256
         shell: pwsh
         run: |
