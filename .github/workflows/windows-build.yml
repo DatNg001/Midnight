@@ -10,6 +10,7 @@ on:
       - '.github/workflows/windows-build.yml'
 permissions:
   contents: read
+  actions: read
 jobs:
   package:
     runs-on: windows-2022
@@ -79,6 +80,24 @@ jobs:
             throw 'Microsoft Defender detected the setup file'
           }
           Write-Host 'Defender scan completed without a detection for this setup file'
+      - name: Check the previously blocked installer hash and scan
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 52495745741 --repo DatNg001/Midnight --name MidnightDesktop-Setup-x64 --dir prior
+          $prior = (Resolve-Path 'prior/MidnightDesktop-Setup-x64.exe').Path
+          $hash = (Get-FileHash $prior -Algorithm SHA256).Hash
+          if ($hash -ne '8C25E927760CF6A3FBAD02B69E2E3D81FA76961277FA59A1B3D0B07401186242') {
+            throw "Previous installer hash mismatch: $hash"
+          }
+          Start-MpScan -ScanType CustomScan -ScanPath $prior
+          $detections = @(Get-MpThreatDetection | Where-Object { $_.Resources -match 'MidnightDesktop-Setup-x64.exe' })
+          if ($detections.Count -gt 0) {
+            $detections | Format-List *
+            throw 'Microsoft Defender detected the previously blocked setup file'
+          }
+          Write-Host 'Previous installer: exact SHA-256 matched; Defender reported no detection'
       - uses: actions/upload-artifact@v4
         with:
           name: MidnightDesktop-Setup-x64
