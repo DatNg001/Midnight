@@ -63,6 +63,22 @@ jobs:
           $file = 'artifacts/installer/MidnightDesktop-Setup-x64.exe'
           if (-not (Test-Path $file)) { throw 'Installer missing' }
           Get-FileHash $file -Algorithm SHA256 | Format-List
+      - name: Scan setup with Microsoft Defender
+        shell: pwsh
+        run: |
+          $status = Get-MpComputerStatus
+          Write-Host "Defender service=$($status.AMServiceEnabled), antivirus=$($status.AntivirusEnabled)"
+          if (-not $status.AMServiceEnabled -or -not $status.AntivirusEnabled) {
+            throw 'Microsoft Defender is unavailable on this runner; scan was not performed'
+          }
+          $file = (Resolve-Path 'artifacts/installer/MidnightDesktop-Setup-x64.exe').Path
+          Start-MpScan -ScanType CustomScan -ScanPath $file
+          $detections = @(Get-MpThreatDetection | Where-Object { $_.Resources -match 'MidnightDesktop-Setup-x64.exe' })
+          if ($detections.Count -gt 0) {
+            $detections | Format-List *
+            throw 'Microsoft Defender detected the setup file'
+          }
+          Write-Host 'Defender scan completed without a detection for this setup file'
       - uses: actions/upload-artifact@v4
         with:
           name: MidnightDesktop-Setup-x64
